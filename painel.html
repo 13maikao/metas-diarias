@@ -74,6 +74,10 @@ svg.lc{width:100%;height:auto;display:block}
 .lgd i{width:10px;height:10px;border-radius:3px;flex:0 0 auto}
 .lgd .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lgd .v{font-variant-numeric:tabular-nums}
+.tip{position:fixed;z-index:60;pointer-events:none;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.82rem;line-height:1.3;box-shadow:0 6px 20px rgba(0,0,0,.35);white-space:nowrap}
+.tip i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:baseline}
+.tip small{color:var(--mut)}
+.lgd>div.on{font-weight:700}
 .vazio{color:var(--mut);padding:16px 0;text-align:center;font-size:.9rem}
 @media print{.menu,.topo,.nav{display:none!important}}
 </style>
@@ -162,6 +166,31 @@ async function carregar(){
   render();
 }
 
+const tipEl=document.createElement('div');tipEl.className='tip';tipEl.hidden=true;document.body.appendChild(tipEl);
+function hoverAnel(el,segs){
+  if(!el)return;
+  const tot=segs.reduce((s,x)=>s+x.v,0);if(!tot)return;
+  const lgd=el.parentNode.querySelectorAll('.lgd>div');
+  const limpa=()=>{tipEl.hidden=true;lgd.forEach(d=>d.classList.remove('on'))};
+  const mostra=e=>{
+    const r=el.getBoundingClientRect(),R=r.width/2,dx=e.clientX-(r.left+R),dy=e.clientY-(r.top+R),d=Math.hypot(dx,dy);
+    if(d>R||d<R-18){limpa();return}            // só a faixa colorida do anel
+    let a=Math.atan2(dx,-dy)*180/Math.PI;if(a<0)a+=360;
+    let pos=a/360*tot,k=0,ac=0;
+    for(;k<segs.length;k++){ac+=segs[k].v;if(pos<ac)break}
+    const sg=segs[Math.min(k,segs.length-1)];
+    tipEl.innerHTML=`<i style="background:${sg.c}"></i><b>${esc(sg.n)}</b><br>${brl(sg.v)} <small>· ${Math.round(sg.v/tot*100)}%</small>`;
+    tipEl.hidden=false;
+    const w=tipEl.offsetWidth;
+    tipEl.style.left=Math.min(e.clientX+14,window.innerWidth-w-8)+'px';
+    tipEl.style.top=(e.clientY+16)+'px';
+    lgd.forEach((dv,i)=>dv.classList.toggle('on',i===k));
+  };
+  el.style.cursor='pointer';
+  el.addEventListener('pointermove',mostra);
+  el.addEventListener('pointerdown',mostra);
+  el.addEventListener('pointerleave',limpa);
+}
 function grafico(){
   const pts=[];
   for(let k=-2;k<=9;k++){const m=mover(ym,k);pts.push({m,v:totais(m).tot})}
@@ -176,7 +205,7 @@ function grafico(){
   let imax=0;pts.forEach((p,i)=>{if(p.v>pts[imax].v)imax=i});
   const sel=pts.findIndex(p=>p.m===ym);
   let dots='';
-  pts.forEach((p,i)=>{dots+=`<circle cx="${X(i)}" cy="${Y(p.v)}" r="3" fill="var(--c1)"/>`});
+  pts.forEach((p,i)=>{dots+=`<circle cx="${X(i)}" cy="${Y(p.v)}" r="5" fill="var(--c1)" fill-opacity=".9"><title>${nomeMes(p.m)}: ${brl(p.v)}</title></circle>`});
   dots+=`<circle cx="${X(sel)}" cy="${Y(pts[sel].v)}" r="6" fill="var(--card)" stroke="var(--c1)" stroke-width="3"/>`;
   let tip='';
   if(pts[imax].v>0){
@@ -198,6 +227,7 @@ function render(){
   // medidor
   $('gtag').textContent=t.tot?(pc>=100?'quitado':'em andamento'):'sem dados';
   $('gauge').innerHTML=`<div class="ring" style="background:conic-gradient(var(--c1) 0%,var(--c2) ${pc}%,var(--track) ${pc}% 100%)"><div class="hole"><b>${pct1(pc)}</b><span>pago</span></div></div><div class="mini"><div><small>PAGO</small>${compacto(t.pago)}</div><div><small>TOTAL</small>${compacto(t.tot)}</div><div><small>FALTA</small><span style="color:${falta>0?'var(--red)':'var(--ok)'};font-size:inherit;letter-spacing:0;text-transform:none">${compacto(falta)}</span></div></div>`;
+  hoverAnel($('gauge').querySelector('.ring'),[{n:'Pago',v:t.pago,c:'var(--c2)'},{n:'Falta pagar',v:Math.max(falta,0),c:'var(--track)'}]);
   // ranking das contas
   const F=META.feitos[ym]||{};
   const top=[...t.cs].sort((a,b)=>(+b.valor||0)-(+a.valor||0)).slice(0,8);
@@ -214,6 +244,7 @@ function render(){
   else{
     let ac=0;const st=sl.map(x=>{const a0=ac/S*100;ac+=x.v;return `${x.c} ${a0}% ${ac/S*100}%`}).join(',');
     $('donut').innerHTML=`<div class="ring" style="background:conic-gradient(${st})"><div class="hole"><b>${compacto(S)}</b><span>total</span></div></div><div class="lgd">${sl.map(x=>`<div><i style="background:${x.c}"></i><span class="t">${esc(x.n)}</span><span class="v">${brl(x.v)} · ${Math.round(x.v/S*100)}%</span></div>`).join('')}</div>`;
+    hoverAnel($('donut').querySelector('.ring'),sl.map(x=>({n:x.n,v:x.v,c:x.c})));
   }
 }
 
